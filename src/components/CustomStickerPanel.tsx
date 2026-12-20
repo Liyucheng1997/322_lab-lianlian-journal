@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
 import type { CustomSticker } from '../types'
-import { api, type GenMode, type GenStyle, type Job } from '../lib/api'
+import { api, STATIC_MODE, type GenMode, type GenStyle, type Job } from '../lib/api'
 import { useJournal } from '../store/journal'
 import { setDragPayload } from '../lib/dnd'
 
-const staticMode = import.meta.env.MODE === 'pages'
+const staticMode = STATIC_MODE
 
 const MODES: { id: GenMode; name: string; desc: string }[] = [
   { id: 'cutout', name: '抠出主体', desc: '把照片主体抠成一张贴纸' },
@@ -80,6 +80,7 @@ export function CustomStickerPanel() {
   }
 
   const add = (s: CustomSticker) => {
+    useJournal.getState().setTool('select')
     const aspect = s.height / s.width
     addElement({ kind: 'custom', src: s.src, aspect, x: 35 + Math.random() * 30, y: 35 + Math.random() * 30, w: 32, rotation: Math.round(Math.random() * 16 - 8), animation: 'none' })
   }
@@ -92,23 +93,23 @@ export function CustomStickerPanel() {
 
   const canRun = !staticMode && !running && (mode === 'text' ? hint.trim().length > 0 : !!file)
 
-  if (staticMode) return <div><h4>自定义 AI 贴画</h4><p className="hint">在线版可使用内置贴画、模板、翻页、排版与导入导出。AI 贴画需要在本机运行完整版。</p><a href="https://github.com/Liyucheng1997/322_lab-lianlian-journal" target="_blank" rel="noopener noreferrer">下载源码与运行说明 →</a></div>
+  if (staticMode) return <div><h4 className="section-label">自定义 AI 贴画</h4><p className="field-hint">在线版可使用内置贴画、模板、翻页、排版与导入导出。AI 贴画需要在本机运行完整版。</p><a href="https://github.com/Liyucheng1997/322_lab-lianlian-journal" target="_blank" rel="noopener noreferrer">下载源码与运行说明 →</a></div>
 
   return (
     <div>
-      <h4>
+      <h4 className="section-label">
         <span className={`status-dot ${health?.codex ? 'ok' : 'bad'}`} />
         自定义贴画 · 由本地 Codex 图片生成驱动
       </h4>
-      {health && !health.ok && <p className="hint" style={{ color: '#c0392b' }}>后端未启动，请运行 <kbd>npm run dev</kbd>（会同时启动前端和 API）。</p>}
-      {health?.ok && !health.codex && <p className="hint" style={{ color: '#c0392b' }}>没找到本地 Codex CLI，请确认已 <kbd>npm i -g @openai/codex</kbd> 并登录。</p>}
+      {health && !health.ok && <p className="field-hint" style={{ color: 'var(--danger)' }}>后端未启动，请运行 <kbd>npm run dev</kbd>（会同时启动前端和 API）。</p>}
+      {health?.ok && !health.codex && <p className="field-hint" style={{ color: 'var(--danger)' }}>没找到本地 Codex CLI，请确认已 <kbd>npm i -g @openai/codex</kbd> 并登录。</p>}
 
       <div className="chips">
         {MODES.map((m) => (
           <button key={m.id} className={`chip ${mode === m.id ? 'active' : ''}`} title={m.desc} onClick={() => setMode(m.id)}>{m.name}</button>
         ))}
       </div>
-      <p className="hint" style={{ marginTop: -6 }}>{MODES.find((m) => m.id === mode)?.desc}</p>
+      <p className="field-hint" style={{ marginTop: -6 }}>{MODES.find((m) => m.id === mode)?.desc}</p>
 
       {mode !== 'text' && (
         <div
@@ -123,24 +124,24 @@ export function CustomStickerPanel() {
         </div>
       )}
 
-      <div className="row" style={{ marginTop: 10 }}>
-        <label>风格</label>
-        <select className="ctl" style={{ flex: 1, width: 'auto' }} value={style} onChange={(e) => setStyle(e.target.value as GenStyle)}>
+      <div className="form-row" style={{ marginTop: 10 }}>
+        <div className="field-label">风格</div>
+        <select className="input" value={style} onChange={(e) => setStyle(e.target.value as GenStyle)}>
           {STYLES.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
         </select>
       </div>
-      <div className="row">
+      <div className="form-row">
         <textarea
-          className="ctl"
+          className="input"
           placeholder={mode === 'text' ? '描述你想要的贴纸，例如：三只不同表情的小柴犬、一杯冒热气的抹茶拿铁…' : '可选：补充说明，例如"只要左边那只狗"、"把蛋糕和蜡烛分开"'}
           value={hint}
           onChange={(e) => setHint(e.target.value)}
         />
       </div>
-      <div className="row">
-        <input className="ctl" placeholder="贴纸名称（可选）" value={name} onChange={(e) => setName(e.target.value)} />
-        <button className="btn primary" disabled={!canRun} onClick={generate} style={{ whiteSpace: 'nowrap' }}>
-          {running ? <><span className="spinner" /> 生成中…</> : '✨ 生成贴纸'}
+      <div className="form-row">
+        <input className="input" placeholder="贴纸名称（可选）" value={name} onChange={(e) => setName(e.target.value)} />
+        <button className="btn btn-primary" disabled={!canRun} onClick={generate} style={{ whiteSpace: 'nowrap' }}>
+          {running ? <><span className="spinner spinner-sm spinner-light" /> 生成中…</> : '生成贴纸'}
         </button>
       </div>
 
@@ -158,13 +159,13 @@ export function CustomStickerPanel() {
               <img src={s.src} alt={s.name} />
             </div>
           ))}
-          <p className="hint" style={{ width: '100%' }}>已加入下方贴纸库，点击即可添加到当前页。</p>
+          <p className="field-hint" style={{ width: '100%' }}>已加入下方贴纸库，点击即可添加到当前页。</p>
         </div>
       )}
 
-      <h4 style={{ marginTop: 18, display: 'flex', alignItems: 'center', gap: 8 }}>我的贴纸库（{list.length}）<button className="btn small" onClick={refresh}>刷新</button></h4>
+      <h4 className="section-label" style={{ marginTop: 18 }}>我的贴纸库（{list.length}）<button className="btn btn-sm" onClick={refresh}>刷新</button></h4>
       {list.length === 0 ? (
-        <div className="empty">还没有自定义贴纸，上传一张照片试试吧</div>
+        <div className="empty-state small">还没有自定义贴纸，上传一张照片试试吧</div>
       ) : (
         <div className="sticker-grid">
           {list.map((s) => (

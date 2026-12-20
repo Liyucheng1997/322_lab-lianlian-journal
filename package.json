@@ -15,7 +15,10 @@
   "dependencies": {
     "cors": "^2.8.6",
     "express": "^5.2.1",
+    "lucide-react": "^1.94.0",
     "multer": "^2.3.0",
+    "pdfjs-dist": "^6.5.438",
+    "perfect-freehand": "^1.2.3",
     "react": "^19.2.8",
     "react-dom": "^19.2.8",
     "react-pageflip": "^2.0.3",

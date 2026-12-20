@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { JournalElement } from '../types'
 import { stickerById } from '../data/stickers'
 import { useJournal } from '../store/journal'
+import { useAsset } from '../lib/db'
 
 interface Props {
   el: JournalElement
@@ -14,6 +15,7 @@ export function ElementView({ el, editable, selected, getRect }: Props) {
   const select = useJournal((s) => s.select)
   const updateElement = useJournal((s) => s.updateElement)
   const [editing, setEditing] = useState(false)
+  const imgUrl = useAsset(el.kind === 'custom' || el.kind === 'scan' ? el.src : undefined)
   const taRef = useRef<HTMLTextAreaElement>(null)
 
   useEffect(() => {
@@ -103,7 +105,7 @@ export function ElementView({ el, editable, selected, getRect }: Props) {
 
   return (
     <div
-      className={`el ${editable ? 'editable' : ''} ${selected ? 'selected' : ''} ${anim}`}
+      className={`el el-kind-${el.kind} ${editable ? 'editable' : ''} ${selected ? 'selected' : ''} ${anim}`}
       style={{
         left: `${el.x}%`,
         top: `${el.y}%`,
@@ -119,7 +121,7 @@ export function ElementView({ el, editable, selected, getRect }: Props) {
     >
       <div className="el-body" style={{ transform: el.flipX ? 'scaleX(-1)' : undefined }}>
         {el.kind === 'sticker' && def?.render()}
-        {el.kind === 'custom' && <img src={el.src} alt="" draggable={false} />}
+        {(el.kind === 'custom' || el.kind === 'scan') && imgUrl && <img src={imgUrl} alt="" draggable={false} />}
         {el.kind === 'text' && (editing ? (
           <textarea
             ref={taRef}

@@ -1,60 +1,124 @@
-import { useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { BookOpen, ChevronLeft, Download, Ellipsis, Moon, PanelLeft, PanelRight, PencilRuler, Redo2, ScanLine, Sun, Trash2, Undo2, Upload } from 'lucide-react'
 import { useCurrentJournal, useJournal } from '../store/journal'
+import { useUi, toast } from '../store/ui'
 import { templateById } from '../data/templates'
-import type { Journal } from '../types'
+import { exportJournal, importJournal } from '../lib/backup'
+import { ToolPalette } from './ToolPalette'
+import { useTheme } from '../lib/theme'
+
+export function Logo({ sub }: { sub?: string }) {
+  return (
+    <div className="brand">
+      <div className="logo-mark">恋</div>
+      <div className="brand-text">
+        <div className="brand-name">恋恋手账本</div>
+        <div className="brand-sub">{sub ?? 'LIANLIAN JOURNAL'}</div>
+      </div>
+    </div>
+  )
+}
+
+export function ThemeButton() {
+  const [theme, toggle] = useTheme()
+  return (
+    <button className="icon-btn" onClick={toggle} title={theme === 'dark' ? '浅色模式' : '深色模式'}>
+      {theme === 'dark' ? <Sun size={17} strokeWidth={1.75} /> : <Moon size={17} strokeWidth={1.75} />}
+    </button>
+  )
+}
+
+function MoreMenu() {
+  const [open, setOpen] = useState(false)
+  const ref = useRef<HTMLDivElement>(null)
+  const fileRef = useRef<HTMLInputElement>(null)
+  const journal = useCurrentJournal()
+  useEffect(() => {
+    if (!open) return
+    const close = (e: PointerEvent) => { if (!ref.current?.contains(e.target as Node)) setOpen(false) }
+    window.addEventListener('pointerdown', close)
+    return () => window.removeEventListener('pointerdown', close)
+  }, [open])
+  const item = (icon: React.ReactNode, label: string, fn: () => void, danger = false) => (
+    <div className={`menu-item ${danger ? 'danger' : ''}`} onClick={() => { setOpen(false); fn() }}>
+      <span className="menu-icon">{icon}</span><span className="menu-label">{label}</span>
+    </div>
+  )
+  return (
+    <div className="menu-anchor" ref={ref}>
+      <button className={`icon-btn ${open ? 'on' : ''}`} onClick={() => setOpen(!open)} title="更多"><Ellipsis size={18} strokeWidth={1.75} /></button>
+      <input ref={fileRef} type="file" accept=".json,application/json" hidden onChange={async (e) => {
+        const f = e.target.files?.[0]
+        e.target.value = ''
+        if (!f) return
+        try {
+          const j = await importJournal(f)
+          useJournal.getState().addJournal(j)
+          useJournal.getState().openJournal(j.id)
+          toast(`已导入《${j.title}》`, 'success')
+        } catch (err) { toast(`导入失败：${(err as Error).message}`, 'error') }
+      }} />
+      {open && (
+        <div className="popover menu menu-right">
+          {item(<Download size={15} />, '导出备份（含扫描图）', () => exportJournal(journal).then(() => toast('备份已导出', 'success')))}
+          {item(<Upload size={15} />, '导入备份…', () => fileRef.current?.click())}
+          <div className="menu-sep" />
+          {item(<Trash2 size={15} />, '删除这本手账', () => {
+            if (confirm(`删除手账《${journal.title}》？删除后可以按 Ctrl+Z 撤销。`)) { useJournal.getState().deleteJournal(journal.id); useJournal.getState().goLibrary() }
+          }, true)}
+        </div>
+      )}
+    </div>
+  )
+}
 
 export function Toolbar() {
   const journal = useCurrentJournal()
-  const journals = useJournal((s) => s.journals)
-  const pageIndex = useJournal((s) => s.pageIndex)
   const mode = useJournal((s) => s.mode)
-  const { renameJournal, selectJournal, createJournal, deleteJournal, addPage, removePage, setMode, setPageIndex } = useJournal()
-  const fileRef = useRef<HTMLInputElement>(null)
-
-  const exportJson = () => {
-    const blob = new Blob([JSON.stringify(journal, null, 2)], { type: 'application/json' })
-    const a = document.createElement('a')
-    a.href = URL.createObjectURL(blob)
-    a.download = `${journal.title || 'journal'}.json`
-    a.click()
-    URL.revokeObjectURL(a.href)
-  }
-  const importJson = async (f: File) => {
-    try {
-      const j = JSON.parse(await f.text()) as Journal
-      if (!j.pages || !j.templateId) throw new Error('格式不对')
-      const id = Math.random().toString(36).slice(2, 10)
-      useJournal.setState((s) => ({ journals: [...s.journals, { ...j, id, title: `${j.title}（导入）` }], currentId: id, pageIndex: 0, selectedId: null }))
-    } catch (e) {
-      alert(`导入失败：${(e as Error).message}`)
-    }
-  }
+  const canUndo = useJournal((s) => s.past.length > 0)
+  const canRedo = useJournal((s) => s.future.length > 0)
+  const showLeft = useJournal((s) => s.showLeft)
+  const showRight = useJournal((s) => s.showRight)
+  const { renameJournal, setMode, goLibrary, undo, redo, togglePanel } = useJournal.getState()
+  const openScan = useUi((s) => s.openScan)
+  const scanned = journal.pages.some((p) => p.scan)
 
   return (
-    <header className="toolbar">
-      <div className="brand">📔 恋恋手账本</div>
-      <select className="ctl" style={{ width: 170 }} value={journal.id} onChange={(e) => selectJournal(e.target.value)}>
-        {journals.map((j) => <option key={j.id} value={j.id}>{j.title}</option>)}
-      </select>
-      <input className="title-input" value={journal.title} onChange={(e) => renameJournal(e.target.value)} placeholder="手账标题" />
-      <span className="hint">{templateById(journal.templateId).name}</span>
-      <button className="btn small" onClick={() => createJournal(journal.templateId)}>＋ 新建</button>
-      <button className="btn small danger" onClick={() => { if (confirm(`删除手账「${journal.title}」？`)) deleteJournal(journal.id) }}>删除</button>
-      <div className="sep" />
-      <button className="btn small" onClick={exportJson}>导出</button>
-      <button className="btn small" onClick={() => fileRef.current?.click()}>导入</button>
-      <input ref={fileRef} type="file" accept="application/json" style={{ display: 'none' }} onChange={(e) => { const f = e.target.files?.[0]; if (f) importJson(f); e.target.value = '' }} />
-      <div className="spacer" />
-      <div className="seg">
-        <button className={mode === 'edit' ? 'active' : ''} onClick={() => setMode('edit')}>✏️ 编辑</button>
-        <button className={mode === 'read' ? 'active' : ''} onClick={() => setMode('read')}>📖 翻阅</button>
+    <header className="titlebar">
+      <div className="titlebar-left">
+        <button className="icon-btn" onClick={goLibrary} title="回到书架"><ChevronLeft size={20} strokeWidth={1.75} /></button>
+        <div className="logo-mark small">恋</div>
+        <div className="title-block">
+          <input className="title-input" value={journal.title} onChange={(e) => renameJournal(e.target.value)} placeholder="手账标题" />
+          <div className="title-sub">{scanned ? '纸质手账扫描' : templateById(journal.templateId).name} · {journal.pages.length} 页</div>
+        </div>
       </div>
-      <div className="sep" />
-      <button className="btn small icon" onClick={() => setPageIndex(Math.max(0, pageIndex - 2))} title="上一跨页">‹</button>
-      <span className="page-indicator">第 {pageIndex + 1} / {journal.pages.length} 页</span>
-      <button className="btn small icon" onClick={() => setPageIndex(Math.min(journal.pages.length - 1, pageIndex + 2))} title="下一跨页">›</button>
-      <button className="btn small" onClick={addPage} title="在末尾加一跨页（两页）">＋ 加页</button>
-      <button className="btn small danger" disabled={journal.pages.length <= 2} onClick={() => { if (confirm(`删除第 ${pageIndex + 1} 页？`)) removePage() }}>－ 删页</button>
+
+      <div className="titlebar-center">{mode === 'edit' && <ToolPalette />}</div>
+
+      <div className="titlebar-right">
+        {mode === 'edit' && (
+          <>
+            <button className="icon-btn" disabled={!canUndo} onClick={undo} title="撤销（Ctrl+Z）"><Undo2 size={17} strokeWidth={1.75} /></button>
+            <button className="icon-btn" disabled={!canRedo} onClick={redo} title="重做（Ctrl+Shift+Z）"><Redo2 size={17} strokeWidth={1.75} /></button>
+            <span className="bar-sep" />
+          </>
+        )}
+        <div className="seg">
+          <button className={mode === 'edit' ? 'active' : ''} onClick={() => setMode('edit')}><PencilRuler size={14} strokeWidth={1.75} /> 编辑</button>
+          <button className={mode === 'read' ? 'active' : ''} onClick={() => setMode('read')}><BookOpen size={14} strokeWidth={1.75} /> 翻阅</button>
+        </div>
+        {mode === 'edit' && (
+          <>
+            <button className="btn btn-primary btn-sm" onClick={() => openScan('append')} title="扫描纸质手账，加到这本的末尾"><ScanLine size={15} strokeWidth={1.75} /> 扫描添加</button>
+            <span className="bar-sep" />
+            <button className={`icon-btn ${showLeft ? 'on' : ''}`} onClick={() => togglePanel('left')} title="素材面板"><PanelLeft size={17} strokeWidth={1.75} /></button>
+            <button className={`icon-btn ${showRight ? 'on' : ''}`} onClick={() => togglePanel('right')} title="属性面板"><PanelRight size={17} strokeWidth={1.75} /></button>
+          </>
+        )}
+        <ThemeButton />
+        <MoreMenu />
+      </div>
     </header>
   )
 }

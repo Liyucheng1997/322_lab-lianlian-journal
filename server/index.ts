@@ -6,7 +6,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import crypto from 'node:crypto'
 import sharp from 'sharp'
-import { generateWithCodex, codexAvailable, GENERATED_DIR } from './codex.js'
+import { generateWithCodex, runCodex, codexAvailable, GENERATED_DIR } from './codex.js'
 import { keyOutBackground, findComponents, cropToPng, wholeToPng } from './imageproc.js'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
@@ -66,6 +66,8 @@ interface Job {
   status: 'running' | 'done' | 'error'
   log: string[]
   result?: CustomSticker[]
+  /** 文字识别结果 */
+  text?: string
   error?: string
   startedAt: number
 }
@@ -189,6 +191,68 @@ app.post('/api/custom-stickers/generate', upload.single('photo'), async (req, re
   jobs.set(job.id, job)
   saveJob(job)
   void runJob(job, mode, style, hint, photoPath, name)
+  res.json({ jobId: job.id })
+})
+
+// ───────── 手写文字识别（Codex 看图转写） ─────────
+
+const OCR_RULES = `Transcribe ALL visible handwritten and printed text exactly as written, in natural reading order, keeping the original line breaks. If the layout has several separate regions, transcribe each region on its own, separated by one blank line.
+Do not translate, do not fix typos, do not summarize, and do not describe drawings, stickers or photos.
+Output ONLY the transcription as plain text: no preface, no markdown, no code fences, no explanation.
+If there is no readable text at all, output exactly: (无文字)
+Do NOT run any shell commands and do NOT write any files.`
+
+function ocrPrompt(scope: 'page' | 'block') {
+  return scope === 'page'
+    ? `The attached image is one scanned page of a handwritten paper journal (mostly Chinese; it may also contain English, numbers and dates).\n${OCR_RULES}`
+    : `The attached image is a small piece cropped from a handwritten paper journal (mostly Chinese; it may also contain English, numbers and dates). It usually holds one or a few lines of handwriting.\n${OCR_RULES}`
+}
+
+async function runOcr(job: Job, imgPath: string, scope: 'page' | 'block') {
+  const push = (s: string) => { job.log.push(s); if (job.log.length > 200) job.log.shift(); saveJob(job) }
+  try {
+    push('调用本地 Codex 识别手写文字…')
+    const r = await runCodex({
+      prompt: ocrPrompt(scope),
+      inputImages: [imgPath],
+      cwd: TMP_DIR,
+      timeoutMs: 240000,
+      onLog: (line) => {
+        try {
+          const ev = JSON.parse(line)
+          if (ev.type === 'thread.started') push(`Codex 会话 ${ev.thread_id}`)
+        } catch { /* ignore */ }
+      },
+    })
+    let text = r.lastMessage.trim().replace(/^```[a-z]*\n?/i, '').replace(/\n?```$/, '').trim()
+    if (text === '(无文字)' || text === '（无文字）') text = ''
+    job.text = text
+    job.status = 'done'
+    push(text ? `识别完成，共 ${text.length} 字` : '没有识别到文字')
+  } catch (e: unknown) {
+    job.status = 'error'
+    job.error = e instanceof Error ? e.message : String(e)
+    push(`出错：${job.error}`)
+  } finally {
+    fs.rm(imgPath, { force: true }, () => {})
+  }
+}
+
+app.post('/api/ocr', upload.single('image'), async (req, res) => {
+  if (!req.file) { res.status(400).json({ error: '请上传图片' }); return }
+  const scope = req.body.scope === 'block' ? 'block' : 'page'
+  const imgPath = path.join(TMP_DIR, `${req.file.filename}.png`)
+  try {
+    await sharp(req.file.path).flatten({ background: '#ffffff' }).resize({ width: 2000, height: 2000, fit: 'inside', withoutEnlargement: true }).png().toFile(imgPath)
+  } catch (e) {
+    res.status(400).json({ error: `图片无法读取：${(e as Error).message}` }); return
+  } finally {
+    fs.rm(req.file.path, { force: true }, () => {})
+  }
+  const job: Job = { id: crypto.randomUUID(), status: 'running', log: [], startedAt: Date.now() }
+  jobs.set(job.id, job)
+  saveJob(job)
+  void runOcr(job, imgPath, scope)
   res.json({ jobId: job.id })
 })
 
