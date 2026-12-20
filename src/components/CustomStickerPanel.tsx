@@ -3,6 +3,7 @@ import type { CustomSticker } from '../types'
 import { api, STATIC_MODE, type GenMode, type GenStyle, type Job } from '../lib/api'
 import { useJournal } from '../store/journal'
 import { setDragPayload } from '../lib/dnd'
+import { useUi } from '../store/ui'
 
 const staticMode = STATIC_MODE
 
@@ -81,6 +82,7 @@ export function CustomStickerPanel() {
 
   const add = (s: CustomSticker) => {
     useJournal.getState().setTool('select')
+    useUi.getState().setSheet(null)
     const aspect = s.height / s.width
     addElement({ kind: 'custom', src: s.src, aspect, x: 35 + Math.random() * 30, y: 35 + Math.random() * 30, w: 32, rotation: Math.round(Math.random() * 16 - 8), animation: 'none' })
   }

@@ -6,6 +6,10 @@ import { useCurrentJournal, useJournal } from '../store/journal'
 import { setDragPayload } from '../lib/dnd'
 import { CustomStickerPanel } from './CustomStickerPanel'
 import { FONTS } from './Inspector'
+import { useUi } from '../store/ui'
+
+/** 手机版：加完素材就收起面板，好看到效果 */
+const closeSheet = () => useUi.getState().setSheet(null)
 
 type Tab = 'templates' | 'stickers' | 'animated' | 'custom' | 'text'
 
@@ -22,6 +26,7 @@ function StickerCell({ def }: { def: StickerDef }) {
   const w = def.aspect && def.aspect < 0.5 ? 45 : 22
   const add = () => {
     useJournal.getState().setTool('select')
+    closeSheet()
     addElement({ kind: 'sticker', stickerId: def.id, x: 30 + Math.random() * 40, y: 30 + Math.random() * 40, w, rotation: Math.round(Math.random() * 20 - 10), animation: 'none' })
   }
   return (
@@ -101,6 +106,7 @@ function TextTab() {
   const [size, setSize] = useState(22)
   const add = () => {
     useJournal.getState().setTool('select')
+    closeSheet()
     addElement({ kind: 'text', text, font, color, fontSize: size, align: 'left', x: 50, y: 30 + Math.random() * 30, w: 60, rotation: 0, animation: 'none' })
   }
   return (
@@ -122,10 +128,10 @@ function TextTab() {
   )
 }
 
-export function Sidebar() {
-  const [tab, setTab] = useState<Tab>('templates')
+export function Sidebar({ className = 'side-card left-card', initialTab = 'templates' }: { className?: string; initialTab?: Tab }) {
+  const [tab, setTab] = useState<Tab>(initialTab)
   return (
-    <aside className="side-card left-card">
+    <aside className={className}>
       <div className="side-tabs">
         {TABS.map((t) => <button key={t.id} className={tab === t.id ? 'active' : ''} onClick={() => setTab(t.id)}>{t.name}</button>)}
       </div>

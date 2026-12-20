@@ -7,6 +7,8 @@ import { RightPanel } from './components/PagePanel'
 import { ScanImport } from './components/ScanImport'
 import { useJournal, type Tool } from './store/journal'
 import { useUi } from './store/ui'
+import { useIsMobile } from './lib/useMobile'
+import { MobileDock, MobileSheets } from './components/MobileDock'
 
 const TOOL_KEYS: Record<string, Tool> = { v: 'select', p: 'pen', h: 'marker', c: 'tape', e: 'eraser' }
 
@@ -24,7 +26,20 @@ function Editor() {
   const tool = useJournal((s) => s.tool)
   const showLeft = useJournal((s) => s.showLeft)
   const showRight = useJournal((s) => s.showRight)
+  const mobile = useIsMobile()
   const edit = mode === 'edit'
+  if (mobile) {
+    return (
+      <div className={`app mobile ${edit ? 'is-edit' : 'is-read'}`}>
+        <Toolbar />
+        <main className="stage" onPointerDown={(e) => { if (e.target === e.currentTarget) useJournal.getState().select(null) }}>
+          <Book />
+        </main>
+        {edit && <MobileDock />}
+        {edit && <MobileSheets />}
+      </div>
+    )
+  }
   const tip = !edit
     ? '拖动页角或点击页面翻页 · ← → 键翻页'
     : tool === 'select'
@@ -78,6 +93,10 @@ export default function App() {
     window.addEventListener('keydown', onKey, true)
     return () => window.removeEventListener('keydown', onKey, true)
   }, [])
+
+  // 离开编辑器或切换编辑/翻阅时，收起手机版的上拉面板
+  const mode = useJournal((s) => s.mode)
+  useEffect(() => { useUi.getState().setSheet(null) }, [view, mode])
 
   if (!hydrated) return <div className="boot"><div className="spinner" /></div>
   return (

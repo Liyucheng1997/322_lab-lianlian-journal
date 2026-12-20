@@ -117,9 +117,9 @@ function PagePanel() {
   )
 }
 
-export function RightPanel() {
+export function RightPanel({ className = 'side-card right-card' }: { className?: string }) {
   const journal = useCurrentJournal()
   const selectedId = useJournal((s) => s.selectedId)
   const el = selectedId ? journal.pages.flatMap((p) => p.elements).find((e) => e.id === selectedId) : undefined
-  return <aside className="side-card right-card">{el ? <Inspector key={el.id} el={el} /> : <PagePanel />}</aside>
+  return <aside className={className}>{el ? <Inspector key={el.id} el={el} /> : <PagePanel />}</aside>
 }

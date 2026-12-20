@@ -6,6 +6,7 @@ import { templateById } from '../data/templates'
 import { exportJournal, importJournal } from '../lib/backup'
 import { ToolPalette } from './ToolPalette'
 import { useTheme } from '../lib/theme'
+import { useIsMobile } from '../lib/useMobile'
 
 export function Logo({ sub }: { sub?: string }) {
   return (
@@ -28,11 +29,13 @@ export function ThemeButton() {
   )
 }
 
-function MoreMenu() {
+function MoreMenu({ mobile }: { mobile: boolean }) {
   const [open, setOpen] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
   const fileRef = useRef<HTMLInputElement>(null)
   const journal = useCurrentJournal()
+  const mode = useJournal((s) => s.mode)
+  const [theme, toggleTheme] = useTheme()
   useEffect(() => {
     if (!open) return
     const close = (e: PointerEvent) => { if (!ref.current?.contains(e.target as Node)) setOpen(false) }
@@ -60,6 +63,9 @@ function MoreMenu() {
       }} />
       {open && (
         <div className="popover menu menu-right">
+          {mobile && mode === 'edit' && item(<ScanLine size={15} />, '扫描纸质页，加到末尾', () => useUi.getState().openScan('append'))}
+          {mobile && item(theme === 'dark' ? <Sun size={15} /> : <Moon size={15} />, theme === 'dark' ? '浅色模式' : '深色模式', toggleTheme)}
+          {mobile && <div className="menu-sep" />}
           {item(<Download size={15} />, '导出备份（含扫描图）', () => exportJournal(journal).then(() => toast('备份已导出', 'success')))}
           {item(<Upload size={15} />, '导入备份…', () => fileRef.current?.click())}
           <div className="menu-sep" />
@@ -81,7 +87,36 @@ export function Toolbar() {
   const showRight = useJournal((s) => s.showRight)
   const { renameJournal, setMode, goLibrary, undo, redo, togglePanel } = useJournal.getState()
   const openScan = useUi((s) => s.openScan)
+  const mobile = useIsMobile()
   const scanned = journal.pages.some((p) => p.scan)
+
+  const undoRedo = mode === 'edit' && (
+    <>
+      <button className="icon-btn" disabled={!canUndo} onClick={undo} title="撤销（Ctrl+Z）"><Undo2 size={mobile ? 19 : 17} strokeWidth={1.75} /></button>
+      <button className="icon-btn" disabled={!canRedo} onClick={redo} title="重做（Ctrl+Shift+Z）"><Redo2 size={mobile ? 19 : 17} strokeWidth={1.75} /></button>
+    </>
+  )
+  const modeSeg = (
+    <div className="seg">
+      <button className={mode === 'edit' ? 'active' : ''} onClick={() => setMode('edit')} title="编辑"><PencilRuler size={14} strokeWidth={1.75} />{!mobile && ' 编辑'}</button>
+      <button className={mode === 'read' ? 'active' : ''} onClick={() => setMode('read')} title="翻阅"><BookOpen size={14} strokeWidth={1.75} />{!mobile && ' 翻阅'}</button>
+    </div>
+  )
+
+  if (mobile) {
+    return (
+      <header className="titlebar titlebar-mobile">
+        <button className="icon-btn" onClick={goLibrary} title="回到书架"><ChevronLeft size={22} strokeWidth={1.75} /></button>
+        <div className="title-block">
+          <input className="title-input" value={journal.title} onChange={(e) => renameJournal(e.target.value)} placeholder="手账标题" />
+          <div className="title-sub">{scanned ? '纸质手账扫描' : templateById(journal.templateId).name} · {journal.pages.length} 页</div>
+        </div>
+        {undoRedo}
+        {modeSeg}
+        <MoreMenu mobile />
+      </header>
+    )
+  }
 
   return (
     <header className="titlebar">
@@ -97,17 +132,9 @@ export function Toolbar() {
       <div className="titlebar-center">{mode === 'edit' && <ToolPalette />}</div>
 
       <div className="titlebar-right">
-        {mode === 'edit' && (
-          <>
-            <button className="icon-btn" disabled={!canUndo} onClick={undo} title="撤销（Ctrl+Z）"><Undo2 size={17} strokeWidth={1.75} /></button>
-            <button className="icon-btn" disabled={!canRedo} onClick={redo} title="重做（Ctrl+Shift+Z）"><Redo2 size={17} strokeWidth={1.75} /></button>
-            <span className="bar-sep" />
-          </>
-        )}
-        <div className="seg">
-          <button className={mode === 'edit' ? 'active' : ''} onClick={() => setMode('edit')}><PencilRuler size={14} strokeWidth={1.75} /> 编辑</button>
-          <button className={mode === 'read' ? 'active' : ''} onClick={() => setMode('read')}><BookOpen size={14} strokeWidth={1.75} /> 翻阅</button>
-        </div>
+        {undoRedo}
+        {mode === 'edit' && <span className="bar-sep" />}
+        {modeSeg}
         {mode === 'edit' && (
           <>
             <button className="btn btn-primary btn-sm" onClick={() => openScan('append')} title="扫描纸质手账，加到这本的末尾"><ScanLine size={15} strokeWidth={1.75} /> 扫描添加</button>
@@ -117,7 +144,7 @@ export function Toolbar() {
           </>
         )}
         <ThemeButton />
-        <MoreMenu />
+        <MoreMenu mobile={false} />
       </div>
     </header>
   )

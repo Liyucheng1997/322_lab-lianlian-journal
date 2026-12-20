@@ -5,6 +5,7 @@ import { useCurrentJournal, useJournal } from '../store/journal'
 import { templateById } from '../data/templates'
 import { useAsset } from '../lib/db'
 import { PageView } from './PageView'
+import { useIsMobile } from '../lib/useMobile'
 
 export const PAGE_W = 400
 export const PAGE_H = 560
@@ -45,23 +46,23 @@ interface PageFlipApi {
 }
 interface FlipBookHandle { pageFlip: () => PageFlipApi | undefined }
 
-/** 让书本按舞台大小缩放 */
-function useFitScale(mode: 'edit' | 'read') {
+/** 让书本按舞台大小缩放；手机上一次只显示一页 */
+function useFitScale(mode: 'edit' | 'read', single: boolean) {
   const ref = useRef<HTMLDivElement>(null)
   const [scale, setScale] = useState(1)
   useLayoutEffect(() => {
     const el = ref.current
     if (!el) return
     const calc = () => {
-      const w = el.clientWidth - 56, h = el.clientHeight - 96
-      const max = mode === 'read' ? 1.35 : 1.15
-      setScale(Math.max(0.35, Math.min(max, w / (PAGE_W * 2), h / PAGE_H)))
+      const w = el.clientWidth - (single ? 24 : 56), h = el.clientHeight - (single ? 70 : 96)
+      const max = single ? 1.6 : mode === 'read' ? 1.35 : 1.15
+      setScale(Math.max(0.3, Math.min(max, w / (PAGE_W * (single ? 1 : 2)), h / PAGE_H)))
     }
     calc()
     const ro = new ResizeObserver(calc)
     ro.observe(el)
     return () => ro.disconnect()
-  }, [mode])
+  }, [mode, single])
   return [ref, scale] as const
 }
 
@@ -71,16 +72,17 @@ export function Book() {
   const pageIndex = useJournal((s) => s.pageIndex)
   const setPageIndex = useJournal((s) => s.setPageIndex)
   const ref = useRef<FlipBookHandle | null>(null)
-  const [stageRef, scale] = useFitScale(mode)
+  const single = useIsMobile()
+  const [stageRef, scale] = useFitScale(mode, single)
   const scaleRef = useRef(scale)
   scaleRef.current = scale
-  const bookKey = `${journal.id}-${journal.pages.length}-${mode}`
+  const bookKey = `${journal.id}-${journal.pages.length}-${mode}-${single ? 1 : 2}`
   const peek = journal.pages.find((p) => p.scan)?.scan?.original
 
   // 书籍页码：0 = 封面，1..n = 内页，n+1 = 封底
   const bookPage = Math.min(journal.pages.length + 1, pageIndex + 1)
   const n = journal.pages.length
-  const spreadLabel = pageIndex % 2 === 0 && pageIndex + 1 < n ? `${pageIndex + 1}–${pageIndex + 2}` : `${pageIndex + 1}`
+  const spreadLabel = !single && pageIndex % 2 === 0 && pageIndex + 1 < n ? `${pageIndex + 1}–${pageIndex + 2}` : `${pageIndex + 1}`
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -113,14 +115,14 @@ export function Book() {
     const fb = ref.current?.pageFlip()
     if (!fb) return
     const cur = fb.getCurrentPageIndex()
-    const spread = (k: number) => (k === 0 ? 0 : Math.floor((k - 1) / 2) * 2 + 1)
+    const spread = (k: number) => (single ? k : k === 0 ? 0 : Math.floor((k - 1) / 2) * 2 + 1)
     if (spread(cur) !== spread(bookPage)) fb.turnToPage(bookPage)
-  }, [bookPage])
+  }, [bookPage, single])
 
   return (
     <div className="book-stage" ref={stageRef}>
-      <div className="book-fit" style={{ width: PAGE_W * 2 * scale, height: PAGE_H * scale }}>
-        <div className="book-scale" style={{ transform: `scale(${scale})` }} onPointerDownCapture={patchMouse}>
+      <div className="book-fit" style={{ width: PAGE_W * (single ? 1 : 2) * scale, height: PAGE_H * scale }}>
+        <div className="book-scale" style={{ transform: `scale(${scale})`, width: PAGE_W * (single ? 1 : 2) }} onPointerDownCapture={patchMouse}>
           <HTMLFlipBook
             key={bookKey}
             ref={ref as never}
@@ -137,7 +139,7 @@ export function Book() {
             drawShadow
             maxShadowOpacity={0.35}
             flippingTime={850}
-            usePortrait={false}
+            usePortrait={single}
             startZIndex={0}
             autoSize
             showCover

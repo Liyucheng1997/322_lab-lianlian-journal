@@ -6,6 +6,7 @@ import { ENHANCE_MODES, FIT_PREFS, FULL_QUAD, GRANULARITY, canvasToBlob, detectQ
 import { buildScanPages, renderPreview, type ScanSource } from '../lib/scanPages'
 import { pdfToCanvases } from '../lib/pdf'
 import type { ScanEnhance } from '../types'
+import { useIsMobile } from '../lib/useMobile'
 
 interface Item extends ScanSource { url: string }
 
@@ -71,6 +72,7 @@ export function ScanImport() {
   const target0 = useUi((s) => s.scan)
   const closeScan = useUi((s) => s.closeScan)
   const journal = useCurrentJournal()
+  const mobile = useIsMobile()
   const [items, setItems] = useState<Item[]>([])
   const [activeId, setActiveId] = useState('')
   const [mode, setMode] = useState<ScanEnhance>('shadow')
@@ -187,7 +189,7 @@ export function ScanImport() {
   return (
     <div className="modal-overlay" onPointerDown={(e) => { if (e.target === e.currentTarget && !progress) closeScan() }}>
       <div
-        className={`modal scan-modal ${over ? 'drag-over' : ''}`}
+        className={`modal scan-modal ${mobile ? 'scan-mobile' : ''} ${over ? 'drag-over' : ''}`}
         onDragOver={(e) => { e.preventDefault(); setOver(true) }}
         onDragLeave={(e) => { if (e.currentTarget === e.target) setOver(false) }}
         onDrop={(e) => { e.preventDefault(); setOver(false); addFiles([...e.dataTransfer.files]) }}
@@ -201,14 +203,14 @@ export function ScanImport() {
         {!items.length ? (
           <div className="scan-empty" onClick={() => fileRef.current?.click()}>
             <div className="scan-empty-ico"><ScanLine size={30} strokeWidth={1.5} /></div>
-            <div className="scan-empty-title">{loading || '把手账照片拖到这里，或点击选择'}</div>
+            <div className="scan-empty-title">{loading || (mobile ? '点这里拍照或选择照片' : '把手账照片拖到这里，或点击选择')}</div>
             <div className="scan-empty-sub">一页拍一张，也可以把摊开的左右两页拍成一张。支持 JPG / PNG / WebP，以及扫描 App 导出的 PDF。</div>
             <div className="scan-steps">
               <div><b>1</b>自动找纸张边缘，拉正透视</div>
               <div><b>2</b>去掉阴影，保留纸色和笔迹</div>
               <div><b>3</b>把字迹拆成可移动、可删改的块</div>
             </div>
-            <div className="scan-privacy"><ShieldCheck size={14} /> 照片只在这台电脑上处理，不会上传</div>
+            <div className="scan-privacy"><ShieldCheck size={14} /> 照片只在本机处理，不会上传</div>
           </div>
         ) : (
           <div className="scan-body">
@@ -239,7 +241,7 @@ export function ScanImport() {
                 <button className="btn btn-sm" onClick={() => active && patch(active.id, { quad: FULL_QUAD })}><Maximize size={14} /> 整张</button>
                 <button className={`btn btn-sm ${active?.spread ? 'btn-on' : ''}`} onClick={() => active && patch(active.id, { spread: !active.spread })}><Columns2 size={14} /> 左右两页</button>
               </div>
-              <div className="scan-editor-tip">拖动四个蓝点对准纸张的四个角</div>
+              <div className="scan-editor-tip">{mobile ? '按住四个蓝点拖到纸张的四个角' : '拖动四个蓝点对准纸张的四个角'}</div>
             </div>
 
             <div className="scan-side">

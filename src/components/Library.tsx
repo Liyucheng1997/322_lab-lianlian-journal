@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { BookPlus, FileText, ScanLine, Search, Trash2, Upload } from 'lucide-react'
 import { useJournal } from '../store/journal'
 import { useUi, toast } from '../store/ui'
@@ -63,6 +63,14 @@ export function Library() {
   const [q, setQ] = useState('')
   const [picking, setPicking] = useState(false)
   const fileRef = useRef<HTMLInputElement>(null)
+  const pickRef = useRef<HTMLDivElement>(null)
+  // 点外面关闭（不能用 pointerleave：手机上手指一抬起就会触发，点不到里面的按钮）
+  useEffect(() => {
+    if (!picking) return
+    const close = (e: PointerEvent) => { if (!pickRef.current?.contains(e.target as Node)) setPicking(false) }
+    window.addEventListener('pointerdown', close)
+    return () => window.removeEventListener('pointerdown', close)
+  }, [picking])
   const result = useMemo(() => search(journals, q), [journals, q])
   const sorted = useMemo(() => [...journals].sort((a, b) => b.updatedAt - a.updatedAt), [journals])
   const totalPages = journals.reduce((n, j) => n + j.pages.length, 0)
@@ -111,10 +119,10 @@ export function Library() {
           </div>
           <div className="library-actions">
             <button className="btn btn-primary btn-lg" onClick={() => openScan('new')}><ScanLine size={17} strokeWidth={1.75} /> 扫描纸质手账</button>
-            <div className="menu-anchor">
+            <div className="menu-anchor" ref={pickRef}>
               <button className="btn btn-lg" onClick={() => setPicking(!picking)}><BookPlus size={17} strokeWidth={1.75} /> 新建空白手账</button>
               {picking && (
-                <div className="popover tpl-picker" onPointerLeave={() => setPicking(false)}>
+                <div className="popover tpl-picker">
                   <div className="menu-header">选一种内页</div>
                   <div className="tpl-picker-grid">
                     {TEMPLATES.map((t) => (
